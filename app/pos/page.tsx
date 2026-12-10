@@ -3,49 +3,10 @@
 import { useState } from 'react'
 import { usePOS } from '@/lib/pos-context'
 import type { CompletedOrder } from '@/lib/pos-types'
+import { playSound } from '@/lib/ui-sound'
 
 const BLUE = '#1A28FF'
 const CREAM = '#F2EDE4'
-
-function playAddSound() {
-  try {
-    const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)()
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.connect(gain)
-    gain.connect(ctx.destination)
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(700, ctx.currentTime)
-    osc.frequency.exponentialRampToValueAtTime(1050, ctx.currentTime + 0.07)
-    gain.gain.setValueAtTime(0.18, ctx.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12)
-    osc.start(ctx.currentTime)
-    osc.stop(ctx.currentTime + 0.12)
-    osc.onended = () => ctx.close()
-  } catch {}
-}
-
-function playCheckoutSound() {
-  try {
-    const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)()
-    const freqs = [523, 659, 784]
-    freqs.forEach((freq, i) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.type = 'sine'
-      osc.frequency.value = freq
-      const t = ctx.currentTime + i * 0.08
-      gain.gain.setValueAtTime(0, t)
-      gain.gain.linearRampToValueAtTime(0.15, t + 0.04)
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35)
-      osc.start(t)
-      osc.stop(t + 0.35)
-      if (i === freqs.length - 1) osc.onended = () => ctx.close()
-    })
-  } catch {}
-}
 
 function Receipt({ order, onClose, onCancel }: { order: CompletedOrder; onClose: () => void; onCancel: () => void }) {
   const date = new Date(order.timestamp)
@@ -102,6 +63,7 @@ function Receipt({ order, onClose, onCancel }: { order: CompletedOrder; onClose:
           </button>
           <button
             onClick={onCancel}
+            data-sound="cancel"
             className="w-full py-3 rounded-2xl text-sm font-bold tracking-tight transition-all hover:opacity-70 active:scale-[0.98]"
             style={{ color: '#EF4444', backgroundColor: 'transparent' }}
           >
@@ -162,12 +124,14 @@ function OrderPanel({ onCharge, charging, onClose, customerName, onCustomerNameC
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     onClick={() => updateQty(item.cartId, -1)}
+                    data-sound="remove"
                     className="w-10 h-10 rounded-full flex items-center justify-center text-lg font-black leading-none transition-all hover:opacity-60 active:scale-95"
                     style={{ backgroundColor: `${BLUE}12`, color: BLUE }}
                   >−</button>
                   <span className="w-6 text-center text-sm font-black" style={{ color: BLUE }}>{item.quantity}</span>
                   <button
                     onClick={() => updateQty(item.cartId, 1)}
+                    data-sound="add"
                     className="w-10 h-10 rounded-full flex items-center justify-center text-lg font-black leading-none transition-all hover:opacity-60 active:scale-95"
                     style={{ backgroundColor: `${BLUE}12`, color: BLUE }}
                   >+</button>
@@ -211,6 +175,7 @@ function OrderPanel({ onCharge, charging, onClose, customerName, onCustomerNameC
           </div>
           <button
             onClick={onCharge}
+            data-sound="none"
             disabled={charging}
             className="w-full py-4 rounded-2xl text-base font-black tracking-tight transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
             style={{ backgroundColor: BLUE, color: CREAM }}
@@ -219,6 +184,7 @@ function OrderPanel({ onCharge, charging, onClose, customerName, onCustomerNameC
           </button>
           <button
             onClick={clearCart}
+            data-sound="remove"
             className="w-full py-1.5 text-xs font-semibold transition-all hover:opacity-50"
             style={{ color: `${BLUE}45` }}
           >
@@ -245,7 +211,7 @@ export default function POSPage() {
     const order = await checkout(customerName || undefined)
     setCharging(false)
     if (order) {
-      playCheckoutSound()
+      playSound('success')
       setShowMobileCart(false)
       setCompletedOrder(order)
       setCustomerName('')
@@ -307,7 +273,8 @@ export default function POSPage() {
                           </span>
                           <div className="flex gap-1.5 sm:gap-2">
                             <button
-                              onClick={() => { addToCart(item, 'hot'); playAddSound() }}
+                              onClick={() => addToCart(item, 'hot')}
+                              data-sound="add"
                               disabled={isOut}
                               className="px-3 sm:px-5 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold transition-all hover:opacity-80 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed"
                               style={{ backgroundColor: BLUE, color: CREAM, minHeight: 44 }}
@@ -315,7 +282,8 @@ export default function POSPage() {
                               Hot&nbsp;RM{item.hotPrice}
                             </button>
                             <button
-                              onClick={() => { addToCart(item, 'iced'); playAddSound() }}
+                              onClick={() => addToCart(item, 'iced')}
+                              data-sound="add"
                               disabled={isOut}
                               className="px-3 sm:px-5 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold transition-all hover:opacity-80 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed"
                               style={{ border: `2px solid ${BLUE}`, color: BLUE, backgroundColor: 'transparent', minHeight: 44 }}
@@ -326,7 +294,8 @@ export default function POSPage() {
                         </>
                       ) : (
                         <button
-                          onClick={() => { addToCart(item); playAddSound() }}
+                          onClick={() => addToCart(item)}
+                          data-sound="add"
                           disabled={isOut}
                           className="mt-3 sm:mt-4 px-4 sm:px-6 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold transition-all hover:opacity-80 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed"
                           style={{ backgroundColor: BLUE, color: CREAM, minHeight: 44 }}

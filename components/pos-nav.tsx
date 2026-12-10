@@ -2,8 +2,10 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useSyncExternalStore } from 'react'
 import { usePOS } from '@/lib/pos-context'
+import { Volume2, VolumeX } from 'lucide-react'
+import { soundEnabled, setSoundEnabled, subscribeSound, playSound } from '@/lib/ui-sound'
 
 const BLUE = '#1A28FF'
 const CREAM = '#F2EDE4'
@@ -20,6 +22,28 @@ function LiveClock() {
     <span className="text-xs sm:text-sm font-bold tabular-nums hidden sm:block shrink-0" style={{ color: `${BLUE}60` }}>
       {time}
     </span>
+  )
+}
+
+function SoundToggle() {
+  // Server render assumes "on"; the browser reads the saved setting
+  const on = useSyncExternalStore(subscribeSound, soundEnabled, () => true)
+  const Icon = on ? Volume2 : VolumeX
+  return (
+    <button
+      type="button"
+      data-sound="none"
+      onClick={() => {
+        setSoundEnabled(!on)
+        if (!on) playSound('tap')
+      }}
+      aria-label={on ? 'Mute tap sounds' : 'Turn on tap sounds'}
+      aria-pressed={!on}
+      className="w-11 h-11 flex items-center justify-center rounded-xl shrink-0 transition-opacity hover:opacity-70 active:scale-95"
+      style={{ color: on ? `${BLUE}70` : `${BLUE}35` }}
+    >
+      <Icon size={20} strokeWidth={2.25} />
+    </button>
   )
 }
 
@@ -90,7 +114,10 @@ export function POSNav() {
         })}
       </nav>
 
-      <LiveClock />
+      <div className="flex items-center gap-1 shrink-0">
+        <SoundToggle />
+        <LiveClock />
+      </div>
     </header>
   )
 }
