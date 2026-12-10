@@ -8,3 +8,4 @@ out/
 scripts/mock-db.json
 data-export/*.json
 data-export/*.csv
+data-export/*.html

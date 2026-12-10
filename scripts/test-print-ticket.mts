@@ -12,7 +12,7 @@ const base = {
   ],
 }
 
-const widthOf = (size?: string) => (size === 'big' ? COLS / 2 : COLS)
+const widthOf = (size?: string) => (size === 'huge' ? Math.floor(COLS / 3) : size === 'big' ? COLS / 2 : COLS)
 
 test('every line fits the paper', () => {
   for (const order of [{ ...base, customerName: 'Nurul Aina binti Abdullah' }, base, { ...base, id: 'NOKO-261003-6DNQ', customerName: 'Web · Self Pick-up' }]) {
@@ -22,15 +22,28 @@ test('every line fits the paper', () => {
 
 test('name is the big headline; no prices', () => {
   const lines = buildTicketLines({ ...base, customerName: 'Aina' })
-  const big = lines.filter(l => l.size === 'big').map(l => l.text)
+  const big = lines.filter(l => l.size === 'huge').map(l => l.text)
   assert.deepEqual(big, ['AINA'])
   assert.ok(!lines.some(l => /RM/.test(l.text)))
   assert.equal(lines[0].text, 'N-0031'.padEnd(COLS - ticketTime(base.timestamp).length) + ticketTime(base.timestamp))
 })
 
 test('falls back to order number without a name', () => {
-  const big = buildTicketLines(base).filter(l => l.size === 'big').map(l => l.text)
+  const big = buildTicketLines(base).filter(l => l.size === 'huge').map(l => l.text)
   assert.deepEqual(big, ['#31'])
+})
+
+test('long names wrap at triple size; an over-long word drops to double', () => {
+  const two = buildTicketLines({ ...base, customerName: 'Muhammad Amirul' }).filter(l => l.size === 'huge').map(l => l.text)
+  assert.deepEqual(two, ['MUHAMMAD', 'AMIRUL'])
+  const long = buildTicketLines({ ...base, customerName: 'Christopher' }).filter(l => l.size === 'big').map(l => l.text)
+  assert.deepEqual(long, ['CHRISTOPHER'])
+})
+
+test('huge size byte is 3x width and height', () => {
+  const bytes = [...encodeTicket([{ text: 'A', size: 'huge' }])]
+  const i = bytes.findIndex((b, j) => b === 0x1d && bytes[j + 1] === 0x21)
+  assert.equal(bytes[i + 2], 0x22)
 })
 
 test('temperature tags and item count', () => {

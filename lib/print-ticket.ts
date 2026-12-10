@@ -5,7 +5,7 @@ import type { CompletedOrder } from './pos-types'
 
 export const COLS = 32 // characters per line at normal width on 58 mm paper
 
-export type LineSize = 'normal' | 'tall' | 'big' // big = double width + height
+export type LineSize = 'normal' | 'tall' | 'big' | 'huge' // big = 2x width + height, huge = 3x
 export interface TicketLine {
   text: string
   size?: LineSize
@@ -13,7 +13,8 @@ export interface TicketLine {
   align?: 'left' | 'center'
 }
 
-const colsFor = (size: LineSize = 'normal') => (size === 'big' ? COLS / 2 : COLS)
+const colsFor = (size: LineSize = 'normal') =>
+  size === 'huge' ? Math.floor(COLS / 3) : size === 'big' ? COLS / 2 : COLS
 
 /** Printers here only know plain ASCII; map common symbols and drop the rest. */
 export function toAscii(s: string): string {
@@ -78,7 +79,9 @@ export function buildTicketLines(order: CompletedOrder): TicketLine[] {
   const name = toAscii(order.customerName ?? '').toUpperCase()
   const headline = name || `#${order.orderNumber}`
   lines.push({ text: '' })
-  for (const l of wrap(headline, colsFor('big'))) lines.push({ text: l, size: 'big', bold: true, align: 'center' })
+  // Triple size fits 10 characters a line; a longer single word drops to double size.
+  const size: LineSize = headline.split(' ').every(w => w.length <= colsFor('huge')) ? 'huge' : 'big'
+  for (const l of wrap(headline, colsFor(size))) lines.push({ text: l, size, bold: true, align: 'center' })
   lines.push({ text: '' }, { text: dash })
 
   for (const item of order.items) {
@@ -103,7 +106,7 @@ export function buildTicketLines(order: CompletedOrder): TicketLine[] {
 
 const ESC = 0x1b
 const GS = 0x1d
-const SIZE_BYTE: Record<LineSize, number> = { normal: 0x00, tall: 0x01, big: 0x11 }
+const SIZE_BYTE: Record<LineSize, number> = { normal: 0x00, tall: 0x01, big: 0x11, huge: 0x22 }
 
 /** ESC/POS bytes for the ticket, ending with paper feed so it can be torn off. */
 export function encodeTicket(lines: TicketLine[]): Uint8Array {
