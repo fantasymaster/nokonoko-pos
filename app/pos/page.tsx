@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { usePOS } from '@/lib/pos-context'
 import type { CompletedOrder } from '@/lib/pos-types'
 import { playSound } from '@/lib/ui-sound'
+import { getPrinterState, hasPrinter, printTicket } from '@/lib/bt-printer'
+import { PrintTicketButton } from '@/components/printer-ui'
 
 const BLUE = '#1A28FF'
 const CREAM = '#F2EDE4'
@@ -54,6 +56,7 @@ function Receipt({ order, onClose, onCancel }: { order: CompletedOrder; onClose:
           <div className="text-center text-[11px] text-gray-300 py-3">Thank you! Come again.</div>
         </div>
         <div className="px-8 pb-8 space-y-2.5">
+          <PrintTicketButton order={order} />
           <button
             onClick={onClose}
             className="w-full py-3.5 rounded-2xl text-sm font-black tracking-tight transition-all hover:opacity-90 active:scale-[0.98]"
@@ -212,6 +215,7 @@ export default function POSPage() {
     setCharging(false)
     if (order) {
       playSound('success')
+      if (getPrinterState().autoPrint && hasPrinter()) printTicket(order).catch(() => {})
       setShowMobileCart(false)
       setCompletedOrder(order)
       setCustomerName('')

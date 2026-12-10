@@ -1,0 +1,135 @@
+// Kitchen/bar ticket for 58 mm ESC/POS thermal printers (e.g. POS-5810DD).
+// No prices: just who it's for and what to make.
+
+import type { CompletedOrder } from './pos-types'
+
+export const COLS = 32 // characters per line at normal width on 58 mm paper
+
+export type LineSize = 'normal' | 'tall' | 'big' // big = double width + height
+export interface TicketLine {
+  text: string
+  size?: LineSize
+  bold?: boolean
+  align?: 'left' | 'center'
+}
+
+const colsFor = (size: LineSize = 'normal') => (size === 'big' ? COLS / 2 : COLS)
+
+/** Printers here only know plain ASCII; map common symbols and drop the rest. */
+export function toAscii(s: string): string {
+  return s
+    .replace(/[·•]/g, '-')
+    .replace(/×/g, 'x')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, '-')
+    .replace(/™/g, '')
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\x20-\x7E]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Word-wrap to `width`, breaking long words if they must. */
+export function wrap(text: string, width: number): string[] {
+  const out: string[] = []
+  let line = ''
+  for (let word of text.split(' ').filter(Boolean)) {
+    while (word.length > width) {
+      if (line) { out.push(line); line = '' }
+      out.push(word.slice(0, width))
+      word = word.slice(width)
+    }
+    if (!word) continue
+    if (!line) line = word
+    else if (line.length + 1 + word.length <= width) line += ' ' + word
+    else { out.push(line); line = word }
+  }
+  if (line) out.push(line)
+  return out.length ? out : ['']
+}
+
+const leftRight = (l: string, r: string, width = COLS) =>
+  l + ' '.repeat(Math.max(1, width - l.length - r.length)) + r
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "Thu 10 Dec 2:41pm" in the device's local time. */
+export function ticketTime(iso: string): string {
+  const d = new Date(iso)
+  const h = d.getHours()
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${h12}:${mm}${h < 12 ? 'am' : 'pm'}`
+}
+
+export function buildTicketLines(order: CompletedOrder): TicketLine[] {
+  const lines: TicketLine[] = []
+  const dash = '-'.repeat(COLS)
+  const id = toAscii(order.id)
+  const when = ticketTime(order.timestamp)
+
+  if (id.length + 1 + when.length <= COLS) lines.push({ text: leftRight(id, when) })
+  else lines.push({ text: id }, { text: when })
+
+  // The name is the headline; with no name, the order number is.
+  const name = toAscii(order.customerName ?? '').toUpperCase()
+  const headline = name || `#${order.orderNumber}`
+  lines.push({ text: '' })
+  for (const l of wrap(headline, colsFor('big'))) lines.push({ text: l, size: 'big', bold: true, align: 'center' })
+  lines.push({ text: '' }, { text: dash })
+
+  for (const item of order.items) {
+    const qty = `${item.quantity}x `
+    const tag = item.temperature ? `[${item.temperature.toUpperCase()}]` : ''
+    const body = wrap(toAscii(item.displayName), COLS - qty.length)
+    const rows = body.map((b, i) => (i === 0 ? qty : ' '.repeat(qty.length)) + b)
+    if (tag) {
+      const last = rows.length - 1
+      if (rows[last].length + 1 + tag.length <= COLS) rows[last] = leftRight(rows[last], tag)
+      else rows.push(leftRight('', tag))
+    }
+    for (const r of rows) lines.push({ text: r, size: 'tall', bold: true })
+  }
+
+  const count = order.items.reduce((s, i) => s + i.quantity, 0)
+  lines.push({ text: dash })
+  const items = `${count} item${count === 1 ? '' : 's'}`
+  lines.push({ text: order.orderNumber > 0 ? leftRight(items, `#${order.orderNumber}`) : items })
+  return lines
+}
+
+const ESC = 0x1b
+const GS = 0x1d
+const SIZE_BYTE: Record<LineSize, number> = { normal: 0x00, tall: 0x01, big: 0x11 }
+
+/** ESC/POS bytes for the ticket, ending with paper feed so it can be torn off. */
+export function encodeTicket(lines: TicketLine[]): Uint8Array {
+  const bytes: number[] = [ESC, 0x40] // initialise
+  for (const line of lines) {
+    bytes.push(ESC, 0x61, line.align === 'center' ? 1 : 0)
+    bytes.push(ESC, 0x45, line.bold ? 1 : 0)
+    bytes.push(GS, 0x21, SIZE_BYTE[line.size ?? 'normal'])
+    for (const ch of line.text) bytes.push(ch.charCodeAt(0) & 0x7f)
+    bytes.push(0x0a)
+  }
+  bytes.push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x61, 0)
+  bytes.push(ESC, 0x64, 4) // feed 4 lines
+  return new Uint8Array(bytes)
+}
+
+export const sampleOrder = (): CompletedOrder => ({
+  id: 'TEST',
+  orderNumber: 0,
+  customerName: 'Printer test',
+  items: [
+    { menuItemId: 't1', displayName: 'Matcha Latte', price: 0, quantity: 2 },
+    { menuItemId: 't2', displayName: 'Latte', temperature: 'iced', price: 0, quantity: 1 },
+    { menuItemId: 't3', displayName: 'Americano', temperature: 'hot', price: 0, quantity: 1 },
+  ],
+  subtotal: 0,
+  total: 0,
+  timestamp: new Date().toISOString(),
+})

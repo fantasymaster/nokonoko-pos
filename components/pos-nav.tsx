@@ -6,6 +6,7 @@ import { useState, useEffect, useSyncExternalStore } from 'react'
 import { usePOS } from '@/lib/pos-context'
 import { Volume2, VolumeX } from 'lucide-react'
 import { soundEnabled, setSoundEnabled, subscribeSound, playSound } from '@/lib/ui-sound'
+import { PrinterNavButton } from '@/components/printer-ui'
 
 const BLUE = '#1A28FF'
 const CREAM = '#F2EDE4'
@@ -115,6 +116,7 @@ export function POSNav() {
       </nav>
 
       <div className="flex items-center gap-1 shrink-0">
+        <PrinterNavButton />
         <SoundToggle />
         <LiveClock />
       </div>

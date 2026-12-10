@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import { usePOS } from '@/lib/pos-context'
 import type { CompletedOrder } from '@/lib/pos-types'
+import { PrintTicketButton } from '@/components/printer-ui'
 
 const BLUE = '#1A28FF'
 const CREAM = '#F2EDE4'
@@ -323,6 +324,7 @@ export default function HistoryPage() {
                           <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${BLUE}45` }}>Total</span>
                           <span className="text-xl font-black" style={{ color: BLUE }}>RM{order.total}</span>
                         </div>
+                        <PrintTicketButton order={order} className="mt-4" />
                       </div>
                     )}
                   </div>

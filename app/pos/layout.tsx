@@ -4,6 +4,7 @@ import { POSProvider, usePOS } from '@/lib/pos-context'
 import { POSNav } from '@/components/pos-nav'
 import { useEffect } from 'react'
 import { installTapSounds } from '@/lib/ui-sound'
+import { restorePrinter } from '@/lib/bt-printer'
 
 const BLUE = '#1A28FF'
 const CREAM = '#F2EDE4'
@@ -11,6 +12,7 @@ const CREAM = '#F2EDE4'
 function POSShell({ children }: { children: React.ReactNode }) {
   const { loading } = usePOS()
   useEffect(() => installTapSounds(), [])
+  useEffect(() => { void restorePrinter() }, [])
   return (
     <div className="flex flex-col h-full" style={{ backgroundColor: CREAM }}>
       <POSNav />
