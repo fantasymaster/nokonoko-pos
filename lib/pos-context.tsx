@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import type { MenuItem, CartItem, CompletedOrder, Temperature, Category } from './pos-types'
+import { mergeOrders, nextOrderNumberFor, saleKey } from './order-sync'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -84,6 +85,22 @@ type MenuRow = {
 // ── Local storage helpers ─────────────────────────────────────────────────────
 const LS_ORDERS_KEY = 'noko_orders_v1'
 const LS_DELETED_MENU_KEY = 'noko_deleted_menu_v1'
+const LS_DELETED_ORDERS_KEY = 'noko_deleted_orders_v1'
+
+// Orders cancelled on this device. Remembered so a cancel made offline isn't
+// undone by the next merge, and retried until Supabase confirms the delete.
+function lsGetDeletedOrderIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set()
+  try {
+    const raw = localStorage.getItem(LS_DELETED_ORDERS_KEY)
+    return new Set(raw ? JSON.parse(raw) : [])
+  } catch { return new Set() }
+}
+
+function lsSetDeletedOrderIds(ids: Set<string>) {
+  if (typeof window === 'undefined') return
+  try { localStorage.setItem(LS_DELETED_ORDERS_KEY, JSON.stringify([...ids])) } catch {}
+}
 
 function lsLoadOrders(): CompletedOrder[] {
   if (typeof window === 'undefined') return []
@@ -188,9 +205,12 @@ export function POSProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    if (supabaseOk && rows && rows.length > 0) {
-      // Supabase has data — use it and sync to localStorage
-      const mapped: CompletedOrder[] = rows.map(o => ({
+    const local = lsLoadOrders()
+
+    if (supabaseOk && rows) {
+      // Merge, never replace: localStorage may hold sales Supabase never got
+      // (made offline, or while the project was paused).
+      const remote: CompletedOrder[] = rows.map(o => ({
         id: o.id,
         orderNumber: o.order_number,
         customerName: hasCustomerName ? (o.customer_name ?? undefined) : undefined,
@@ -205,19 +225,62 @@ export function POSProvider({ children }: { children: ReactNode }) {
           quantity: i.quantity,
         })),
       }))
-      lsSaveOrders(mapped)
-      setOrders(mapped)
-      const maxNum = mapped.reduce((m, o) => Math.max(m, o.orderNumber), 0)
-      setNextOrderNumber(maxNum + 1)
+      const deleted = lsGetDeletedOrderIds()
+      const { merged, toUpload, toDeleteRemote } = mergeOrders(local, remote, deleted)
+      lsSaveOrders(merged)
+      setOrders(merged)
+      setNextOrderNumber(nextOrderNumberFor(merged))
+      // Fire and forget: the merged list is already safe in localStorage, and
+      // anything that fails here is retried on the next load.
+      void pushPending(toUpload, toDeleteRemote, deleted, hasCustomerName)
     } else {
-      // Supabase unavailable or empty — load from localStorage
-      const local = lsLoadOrders()
+      // Supabase unreachable: work from this device's copy
       setOrders(local)
-      const maxNum = local.reduce((m, o) => Math.max(m, o.orderNumber), 0)
-      setNextOrderNumber(maxNum + 1)
+      setNextOrderNumber(nextOrderNumberFor(local))
     }
 
     setOrdersReady(true)
+  }
+
+  async function pushPending(
+    toUpload: CompletedOrder[],
+    toDeleteRemote: CompletedOrder[],
+    deleted: Set<string>,
+    hasCustomerName: boolean,
+  ) {
+    let uploaded = 0
+    for (const o of toUpload) {
+      const row = {
+        id: o.id,
+        order_number: o.orderNumber,
+        subtotal: o.subtotal,
+        total: o.total,
+        timestamp: o.timestamp,
+        ...(hasCustomerName ? { customer_name: o.customerName ?? null } : {}),
+      }
+      const { error: oe } = await supabase.from('orders').upsert(row, { onConflict: 'id' })
+      if (oe) { console.error('Order upload failed:', o.id, oe.message); continue }
+      // Only reached for orders Supabase lacked or held without items, so
+      // clearing first just guards against a half-finished earlier attempt.
+      await supabase.from('order_items').delete().eq('order_id', o.id)
+      const { error: ie } = await supabase.from('order_items').insert(o.items.map(i => ({
+        order_id: o.id,
+        menu_item_id: i.menuItemId,
+        display_name: i.displayName,
+        temperature: i.temperature ?? null,
+        price: i.price,
+        quantity: i.quantity,
+      })))
+      if (ie) { console.error('Order items upload failed:', o.id, ie.message); continue }
+      uploaded++
+    }
+    if (uploaded) console.info(`Synced ${uploaded} order(s) from this device to Supabase`)
+
+    for (const o of toDeleteRemote) {
+      // Match the timestamp too, so a newer sale that reused the id survives
+      const { error } = await supabase.from('orders').delete().eq('id', o.id).eq('timestamp', o.timestamp)
+      if (!error) { deleted.delete(saleKey(o)); lsSetDeletedOrderIds(deleted) }
+    }
   }
 
   async function loadStock() {
@@ -421,7 +484,18 @@ export function POSProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const cancelOrder = useCallback(async (order: CompletedOrder) => {
-    await supabase.from('orders').delete().eq('id', order.id)
+    // Remember the cancel first; drop the marker only once Supabase confirms.
+    // .select() makes the delete report the rows it removed, because an
+    // unreachable or paused project and "already gone" otherwise look alike.
+    const deleted = lsGetDeletedOrderIds()
+    deleted.add(saleKey(order))
+    lsSetDeletedOrderIds(deleted)
+    const { data: gone, error: delErr } = await supabase
+      .from('orders').delete().eq('id', order.id).eq('timestamp', order.timestamp).select('id')
+    if (!delErr && gone && gone.length > 0) {
+      deleted.delete(saleKey(order))
+      lsSetDeletedOrderIds(deleted)
+    }
     for (const item of order.items) {
       const menuItem = menu.find(m => m.id === item.menuItemId)
       if (!menuItem) continue

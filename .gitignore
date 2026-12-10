@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+.vercel/
+.env*
+*.tsbuildinfo
+.DS_Store
+scripts/mock-db.json
+data-export/*.json
+data-export/*.csv
