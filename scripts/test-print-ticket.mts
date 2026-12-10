@@ -36,7 +36,7 @@ test('falls back to order number without a name', () => {
 test('long names wrap at triple size; an over-long word drops to double', () => {
   const two = buildTicketLines({ ...base, customerName: 'Muhammad Amirul' }).filter(l => l.size === 'huge').map(l => l.text)
   assert.deepEqual(two, ['MUHAMMAD', 'AMIRUL'])
-  const long = buildTicketLines({ ...base, customerName: 'Christopher' }).filter(l => l.size === 'big').map(l => l.text)
+  const long = buildTicketLines({ ...base, customerName: 'Christopher' }).filter(l => l.size === 'big' && l.align === 'center').map(l => l.text)
   assert.deepEqual(long, ['CHRISTOPHER'])
 })
 

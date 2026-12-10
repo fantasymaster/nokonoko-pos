@@ -3,7 +3,8 @@
 
 import type { CompletedOrder } from './pos-types'
 
-export const COLS = 32 // characters per line at normal width on 58 mm paper
+// The POS-5810DD clips the 32nd character, so stay inside 30.
+export const COLS = 30 // characters per line at normal width on 58 mm paper
 
 export type LineSize = 'normal' | 'tall' | 'big' | 'huge' // big = 2x width + height, huge = 3x
 export interface TicketLine {
@@ -84,17 +85,20 @@ export function buildTicketLines(order: CompletedOrder): TicketLine[] {
   for (const l of wrap(headline, colsFor(size))) lines.push({ text: l, size, bold: true, align: 'center' })
   lines.push({ text: '' }, { text: dash })
 
+  // Items print at double width and height: regular proportions, not condensed.
+  const itemSize: LineSize = 'big'
+  const itemCols = colsFor(itemSize)
   for (const item of order.items) {
     const qty = `${item.quantity}x `
     const tag = item.temperature ? `[${item.temperature.toUpperCase()}]` : ''
-    const body = wrap(toAscii(item.displayName), COLS - qty.length)
+    const body = wrap(toAscii(item.displayName), itemCols - qty.length)
     const rows = body.map((b, i) => (i === 0 ? qty : ' '.repeat(qty.length)) + b)
     if (tag) {
       const last = rows.length - 1
-      if (rows[last].length + 1 + tag.length <= COLS) rows[last] = leftRight(rows[last], tag)
-      else rows.push(leftRight('', tag))
+      if (rows[last].length + 1 + tag.length <= itemCols) rows[last] = leftRight(rows[last], tag, itemCols)
+      else rows.push(leftRight('', tag, itemCols))
     }
-    for (const r of rows) lines.push({ text: r, size: 'tall', bold: true })
+    for (const r of rows) lines.push({ text: r, size: itemSize, bold: true })
   }
 
   const count = order.items.reduce((s, i) => s + i.quantity, 0)
