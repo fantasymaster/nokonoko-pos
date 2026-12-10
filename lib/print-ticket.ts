@@ -7,15 +7,20 @@ import type { CompletedOrder } from './pos-types'
 export const COLS = 30 // characters per line at normal width on 58 mm paper
 
 export type LineSize = 'normal' | 'tall' | 'big' | 'huge' // big = 2x width + height, huge = 3x
+// Font A is 12 dots wide; Font B is the printer's smaller 9-dot font.
+export type Font = 'A' | 'B'
 export interface TicketLine {
   text: string
   size?: LineSize
+  font?: Font
   bold?: boolean
   align?: 'left' | 'center'
 }
 
-const colsFor = (size: LineSize = 'normal') =>
-  size === 'huge' ? Math.floor(COLS / 3) : size === 'big' ? COLS / 2 : COLS
+const LINE_DOTS = COLS * 12
+const MULT: Record<LineSize, number> = { normal: 1, tall: 1, big: 2, huge: 3 }
+export const colsFor = (size: LineSize = 'normal', font: Font = 'A') =>
+  Math.floor(LINE_DOTS / ((font === 'B' ? 9 : 12) * MULT[size]))
 
 /** Printers here only know plain ASCII; map common symbols and drop the rest. */
 export function toAscii(s: string): string {
@@ -73,8 +78,8 @@ export function buildTicketLines(order: CompletedOrder): TicketLine[] {
   const id = toAscii(order.id)
   const when = ticketTime(order.timestamp)
 
-  if (id.length + 1 + when.length <= COLS) lines.push({ text: leftRight(id, when) })
-  else lines.push({ text: id }, { text: when })
+  // Order number large so it can be matched to the order at a glance.
+  lines.push({ text: id, size: id.length <= colsFor('big') ? 'big' : 'normal', bold: true }, { text: when })
 
   // The name is the headline; with no name, the order number is.
   const name = toAscii(order.customerName ?? '').toUpperCase()
@@ -85,9 +90,10 @@ export function buildTicketLines(order: CompletedOrder): TicketLine[] {
   for (const l of wrap(headline, colsFor(size))) lines.push({ text: l, size, bold: true, align: 'center' })
   lines.push({ text: '' }, { text: dash })
 
-  // Items print at double width and height: regular proportions, not condensed.
+  // Items: the small font at double size keeps regular proportions, a bit smaller than Font A.
   const itemSize: LineSize = 'big'
-  const itemCols = colsFor(itemSize)
+  const itemFont: Font = 'B'
+  const itemCols = colsFor(itemSize, itemFont)
   for (const item of order.items) {
     const qty = `${item.quantity}x `
     const tag = item.temperature ? `[${item.temperature.toUpperCase()}]` : ''
@@ -98,7 +104,7 @@ export function buildTicketLines(order: CompletedOrder): TicketLine[] {
       if (rows[last].length + 1 + tag.length <= itemCols) rows[last] = leftRight(rows[last], tag, itemCols)
       else rows.push(leftRight('', tag, itemCols))
     }
-    for (const r of rows) lines.push({ text: r, size: itemSize, bold: true })
+    for (const r of rows) lines.push({ text: r, size: itemSize, font: itemFont, bold: true })
   }
 
   const count = order.items.reduce((s, i) => s + i.quantity, 0)
@@ -116,13 +122,14 @@ const SIZE_BYTE: Record<LineSize, number> = { normal: 0x00, tall: 0x01, big: 0x1
 export function encodeTicket(lines: TicketLine[]): Uint8Array {
   const bytes: number[] = [ESC, 0x40] // initialise
   for (const line of lines) {
+    bytes.push(ESC, 0x4d, line.font === 'B' ? 1 : 0)
     bytes.push(ESC, 0x61, line.align === 'center' ? 1 : 0)
     bytes.push(ESC, 0x45, line.bold ? 1 : 0)
     bytes.push(GS, 0x21, SIZE_BYTE[line.size ?? 'normal'])
     for (const ch of line.text) bytes.push(ch.charCodeAt(0) & 0x7f)
     bytes.push(0x0a)
   }
-  bytes.push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x61, 0)
+  bytes.push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x61, 0, ESC, 0x4d, 0)
   bytes.push(ESC, 0x64, 4) // feed 4 lines
   return new Uint8Array(bytes)
 }

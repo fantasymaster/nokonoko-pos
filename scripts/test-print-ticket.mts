@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildTicketLines, encodeTicket, toAscii, wrap, COLS, ticketTime } from '../lib/print-ticket.ts'
+import { buildTicketLines, encodeTicket, toAscii, wrap, colsFor, ticketTime } from '../lib/print-ticket.ts'
 
 const base = {
   id: 'N-0031', orderNumber: 31, subtotal: 59, total: 59,
@@ -12,11 +12,10 @@ const base = {
   ],
 }
 
-const widthOf = (size?: string) => (size === 'huge' ? Math.floor(COLS / 3) : size === 'big' ? COLS / 2 : COLS)
 
 test('every line fits the paper', () => {
   for (const order of [{ ...base, customerName: 'Nurul Aina binti Abdullah' }, base, { ...base, id: 'NOKO-261003-6DNQ', customerName: 'Web · Self Pick-up' }]) {
-    for (const l of buildTicketLines(order)) assert.ok(l.text.length <= widthOf(l.size), `too wide: "${l.text}"`)
+    for (const l of buildTicketLines(order)) assert.ok(l.text.length <= colsFor(l.size, l.font), `too wide: "${l.text}"`)
   }
 })
 
@@ -25,7 +24,7 @@ test('name is the big headline; no prices', () => {
   const big = lines.filter(l => l.size === 'huge').map(l => l.text)
   assert.deepEqual(big, ['AINA'])
   assert.ok(!lines.some(l => /RM/.test(l.text)))
-  assert.equal(lines[0].text, 'N-0031'.padEnd(COLS - ticketTime(base.timestamp).length) + ticketTime(base.timestamp))
+  assert.deepEqual([lines[0].text, lines[0].size, lines[1].text], ['N-0031', 'big', ticketTime(base.timestamp)])
 })
 
 test('falls back to order number without a name', () => {
@@ -49,6 +48,7 @@ test('huge size byte is 3x width and height', () => {
 test('temperature tags and item count', () => {
   const texts = buildTicketLines(base).map(l => l.text)
   assert.ok(texts.some(t => t.startsWith('1x Latte') && t.endsWith('[ICED]')))
+  assert.ok(buildTicketLines(base).filter(l => /^\d+x /.test(l.text)).every(l => l.font === 'B' && l.size === 'big'))
   assert.ok(texts.some(t => t.endsWith('[HOT]')))
   assert.ok(texts.at(-1)!.startsWith('4 items') && texts.at(-1)!.endsWith('#31'))
 })

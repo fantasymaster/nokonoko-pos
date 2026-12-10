@@ -26,8 +26,10 @@ const CW = 9 // px per character at normal size
 
 const tickets = samples.map(([label, o]) => {
   const rows = buildTicketLines({ subtotal: 0, total: 0, timestamp: at, ...o }).map(l => {
-    const [sx, sy] = scale[l.size ?? 'normal']
-    return `<div class="row ${l.align === 'center' ? 'c' : ''}" style="height:${20 * sy}px;font-weight:${l.bold ? 700 : 400}"><span style="transform:scale(${sx},${sy})">${esc(l.text) || '&nbsp;'}</span></div>`
+    const [mx, my] = scale[l.size ?? 'normal']
+    const [fx, fy] = l.font === 'B' ? [9 / 12, 17 / 24] : [1, 1] // Font B is 9x17 dots vs 12x24
+    const sx = mx * fx, sy = my * fy
+    return `<div class="row ${l.align === 'center' ? 'c' : ''}" style="height:${Math.round(20 * sy)}px;font-weight:${l.bold ? 700 : 400}"><span style="transform:scale(${sx},${sy})">${esc(l.text) || '&nbsp;'}</span></div>`
   }).join('')
   return `<figure><figcaption>${label}</figcaption><div class="paper">${rows}</div></figure>`
 }).join('')
