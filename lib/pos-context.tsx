@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
 import { createClient } from '@supabase/supabase-js'
-import type { MenuItem, CartItem, CompletedOrder, Temperature, Category } from './pos-types'
+import type { MenuItem, CartItem, CompletedOrder, OrderItem, Temperature, Category } from './pos-types'
+import { parseOptions, parseLabels, pickedExtra, pickedKey, pickedLabels, type Picked } from './product-options'
 import { mergeOrders, nextOrderNumberFor, saleKey } from './order-sync'
 
 const supabase = createClient(
@@ -49,7 +50,7 @@ interface POSContextType {
   cart: CartItem[]
   orders: CompletedOrder[]
   loading: boolean
-  addToCart: (item: MenuItem, temp?: Temperature) => void
+  addToCart: (item: MenuItem, temp?: Temperature, picked?: Picked) => void
   updateQty: (cartId: string, delta: number) => void
   clearCart: () => void
   checkout: (customerName?: string) => Promise<CompletedOrder | null>
@@ -80,6 +81,7 @@ type MenuRow = {
   low_stock_threshold?: number | null
   is_custom?: boolean | null
   sort_order?: number | null
+  options?: unknown
 }
 
 // ── Local storage helpers ─────────────────────────────────────────────────────
@@ -142,6 +144,21 @@ function lsUnmarkMenuDeleted(id: string) {
   } catch {}
 }
 
+/** Inserts an order's items, dropping the options column if Supabase doesn't have it yet. */
+async function insertOrderItems(orderId: string, items: OrderItem[]) {
+  const rows = items.map(i => ({
+    order_id: orderId,
+    menu_item_id: i.menuItemId,
+    display_name: i.displayName,
+    temperature: i.temperature ?? null,
+    price: i.price,
+    quantity: i.quantity,
+  }))
+  const { error } = await supabase.from('order_items').insert(rows.map((r, n) => ({ ...r, options: items[n].options ?? null })))
+  if (!error) return null
+  return (await supabase.from('order_items').insert(rows)).error
+}
+
 export function POSProvider({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<MenuItem[]>(INITIAL_MENU)
   const [cart, setCart] = useState<CartItem[]>([])
@@ -176,7 +193,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
       subtotal: number
       total: number
       timestamp: string
-      order_items: { menu_item_id: string; display_name: string; temperature: string | null; price: number; quantity: number }[]
+      order_items: { menu_item_id: string; display_name: string; temperature: string | null; price: number; quantity: number; options?: unknown }[]
     }
 
     // Try Supabase with customer_name first (post-migration)
@@ -184,10 +201,22 @@ export function POSProvider({ children }: { children: ReactNode }) {
     let hasCustomerName = true
     let supabaseOk = false
 
-    const { data: d1, error: e1 } = await supabase
+    const ITEM_COLS = 'menu_item_id, display_name, temperature, price, quantity'
+    const r1 = await supabase
       .from('orders')
-      .select(`id, order_number, customer_name, subtotal, total, timestamp, order_items(menu_item_id, display_name, temperature, price, quantity)`)
+      .select(`id, order_number, customer_name, subtotal, total, timestamp, order_items(${ITEM_COLS}, options)`)
       .order('timestamp', { ascending: false })
+    let d1: unknown = r1.data
+    let e1 = r1.error
+    if (e1) {
+      // order_items.options not added yet
+      const r = await supabase
+        .from('orders')
+        .select(`id, order_number, customer_name, subtotal, total, timestamp, order_items(${ITEM_COLS})`)
+        .order('timestamp', { ascending: false })
+      d1 = r.data
+      e1 = r.error
+    }
 
     if (!e1) {
       rows = d1 as OrderRow[]
@@ -223,6 +252,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
           temperature: (i.temperature ?? undefined) as Temperature | undefined,
           price: i.price,
           quantity: i.quantity,
+          ...(parseLabels(i.options) ? { options: parseLabels(i.options) } : {}),
         })),
       }))
       const deleted = lsGetDeletedOrderIds()
@@ -263,14 +293,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
       // Only reached for orders Supabase lacked or held without items, so
       // clearing first just guards against a half-finished earlier attempt.
       await supabase.from('order_items').delete().eq('order_id', o.id)
-      const { error: ie } = await supabase.from('order_items').insert(o.items.map(i => ({
-        order_id: o.id,
-        menu_item_id: i.menuItemId,
-        display_name: i.displayName,
-        temperature: i.temperature ?? null,
-        price: i.price,
-        quantity: i.quantity,
-      })))
+      const ie = await insertOrderItems(o.id, o.items)
       if (ie) { console.error('Order items upload failed:', o.id, ie.message); continue }
       uploaded++
     }
@@ -285,9 +308,16 @@ export function POSProvider({ children }: { children: ReactNode }) {
 
   async function loadStock() {
     // Try extended schema first (post-migration with price + custom item columns)
-    const { data, error } = await supabase
-      .from('menu_items')
-      .select('id, stock, name, modifier, description, category, has_temperature, hot_price, iced_price, fixed_price, unit, low_stock_threshold, is_custom, sort_order')
+    const MENU_COLS = 'id, stock, name, modifier, description, category, has_temperature, hot_price, iced_price, fixed_price, unit, low_stock_threshold, is_custom, sort_order'
+    const withOpts = await supabase.from('menu_items').select(`${MENU_COLS}, options`)
+    let data: unknown[] | null = withOpts.data
+    let error = withOpts.error
+    if (error) {
+      // options column not added yet: load everything else
+      const r = await supabase.from('menu_items').select(MENU_COLS)
+      data = r.data
+      error = r.error
+    }
 
     if (error) {
       // Pre-migration fallback — columns don't exist yet, use basic stock only
@@ -330,6 +360,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
             hotPrice: row.hot_price ?? item.hotPrice,
             icedPrice: row.iced_price ?? item.icedPrice,
             fixedPrice: row.fixed_price ?? item.fixedPrice,
+            options: parseOptions(row.options),
           }
         })
 
@@ -350,6 +381,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
           stock: r.stock,
           unit: r.unit ?? 'cups',
           lowStockThreshold: r.low_stock_threshold ?? 10,
+          options: parseOptions(r.options),
         }))
 
       // Always honour locally-tracked deletions (Supabase delete may have failed)
@@ -358,16 +390,20 @@ export function POSProvider({ children }: { children: ReactNode }) {
     })
   }
 
-  const addToCart = useCallback((item: MenuItem, temp?: Temperature) => {
-    const price = item.hasTemperature
+  const addToCart = useCallback((item: MenuItem, temp?: Temperature, picked: Picked = {}) => {
+    const base = item.hasTemperature
       ? (temp === 'hot' ? item.hotPrice! : item.icedPrice!)
       : item.fixedPrice!
-    const cartId = `${item.id}-${temp ?? 'fixed'}`
+    const price = base + pickedExtra(item.options, picked)
+    const variant = pickedKey(item.options, picked)
+    const cartId = `${item.id}-${temp ?? 'fixed'}${variant ? `-${variant}` : ''}`
     const displayName = item.modifier ? `${item.name} ${item.modifier}` : item.name
+    const labels = pickedLabels(item.options, picked)
+    const options = labels.length ? labels : undefined
     setCart(prev => {
       const existing = prev.find(c => c.cartId === cartId)
       if (existing) return prev.map(c => c.cartId === cartId ? { ...c, quantity: c.quantity + 1 } : c)
-      return [...prev, { cartId, menuItemId: item.id, displayName, temperature: temp, price, quantity: 1 }]
+      return [...prev, { cartId, menuItemId: item.id, displayName, temperature: temp, price, quantity: 1, options }]
     })
   }, [])
 
@@ -402,6 +438,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
         temperature: c.temperature,
         price: c.price,
         quantity: c.quantity,
+        ...(c.options ? { options: c.options } : {}),
       })),
       subtotal: total,
       total,
@@ -440,16 +477,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
         if (orderErr) { console.error('Order sync failed:', orderErr.message); return }
       }
 
-      await supabase.from('order_items').insert(
-        cartSnapshot.map(c => ({
-          order_id: orderId,
-          menu_item_id: c.menuItemId,
-          display_name: c.displayName,
-          temperature: c.temperature ?? null,
-          price: c.price,
-          quantity: c.quantity,
-        }))
-      )
+      await insertOrderItems(orderId, order.items)
 
       for (const c of cartSnapshot) {
         const item = menuSnapshot.find(m => m.id === c.menuItemId)
@@ -508,7 +536,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
 
   const updateMenuItem = useCallback(async (id: string, updates: Omit<MenuItem, 'id'>) => {
     setMenu(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m))
-    await supabase.from('menu_items').update({
+    const row = {
       name: updates.name,
       modifier: updates.modifier ?? null,
       description: updates.description ?? null,
@@ -520,7 +548,9 @@ export function POSProvider({ children }: { children: ReactNode }) {
       stock: updates.stock,
       unit: updates.unit,
       low_stock_threshold: updates.lowStockThreshold,
-    }).eq('id', id)
+    }
+    const { error } = await supabase.from('menu_items').update({ ...row, options: updates.options ?? null }).eq('id', id)
+    if (error) await supabase.from('menu_items').update(row).eq('id', id)
   }, [])
 
   const addMenuItem = useCallback(async (item: Omit<MenuItem, 'id'>) => {
@@ -528,7 +558,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
     lsUnmarkMenuDeleted(id)        // ensure a newly-added ID isn't blocked
     const full: MenuItem = { ...item, id }
     setMenu(prev => [...prev, full])
-    await supabase.from('menu_items').insert({
+    const row = {
       id,
       stock: full.stock,
       name: full.name,
@@ -543,7 +573,9 @@ export function POSProvider({ children }: { children: ReactNode }) {
       low_stock_threshold: full.lowStockThreshold,
       is_custom: true,
       sort_order: 100 + (menu.length - INITIAL_MENU.length),
-    })
+    }
+    const { error } = await supabase.from('menu_items').insert({ ...row, options: full.options ?? null })
+    if (error) await supabase.from('menu_items').insert(row)
   }, [menu])
 
   const deleteMenuItem = useCallback(async (id: string) => {

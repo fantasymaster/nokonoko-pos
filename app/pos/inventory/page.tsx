@@ -3,9 +3,53 @@
 import { useState } from 'react'
 import { usePOS } from '@/lib/pos-context'
 import type { Category, MenuItem } from '@/lib/pos-types'
+import { CHOICE_GROUPS, hasChoices, type ProductOptions } from '@/lib/product-options'
 
 const BLUE = '#1A28FF'
 const CREAM = '#F2EDE4'
+
+// ── Customer choices (milk, sweetness) ──────────────────────────────────────
+function ChoicesField({ value, onChange }: { value: ProductOptions; onChange: (v: ProductOptions) => void }) {
+  return (
+    <div>
+      <label className="block text-[11px] font-bold uppercase tracking-widest mb-1.5" style={{ color: `${BLUE}60` }}>
+        Customer Choices <span style={{ color: `${BLUE}35` }}>(optional)</span>
+      </label>
+      <div className="space-y-2">
+        {CHOICE_GROUPS.map(g => {
+          const on = !!value[g.key]
+          return (
+            <button
+              key={g.key}
+              type="button"
+              role="switch"
+              aria-checked={on}
+              onClick={() => onChange({ ...value, [g.key]: !on })}
+              className="w-full flex items-center gap-3 rounded-xl px-4 py-3 border-2 text-left transition-all"
+              style={{ borderColor: on ? BLUE : `${BLUE}20`, backgroundColor: on ? `${BLUE}08` : 'transparent' }}
+            >
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-bold" style={{ color: BLUE }}>{g.title} option</span>
+                <span className="block text-xs mt-0.5" style={{ color: `${BLUE}70` }}>
+                  {g.choices.map(c => c.price ? `${c.label} +RM${c.price}` : c.label).join(' · ')}
+                </span>
+              </span>
+              <span
+                className="w-11 h-6 rounded-full relative shrink-0 transition-colors"
+                style={{ backgroundColor: on ? BLUE : `${BLUE}20` }}
+              >
+                <span
+                  className="absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all"
+                  style={{ left: on ? 22 : 2 }}
+                />
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
 
 function statusFor(stock: number, threshold: number) {
   if (stock === 0) return { label: 'Out of stock', color: '#EF4444' }
@@ -34,6 +78,7 @@ function AddProductModal({ onClose }: { onClose: () => void }) {
   const [stock, setStock] = useState('')
   const [unit, setUnit] = useState('cups')
   const [threshold, setThreshold] = useState('10')
+  const [choices, setChoices] = useState<ProductOptions>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -58,6 +103,7 @@ function AddProductModal({ onClose }: { onClose: () => void }) {
       stock: Number(stock),
       unit: unit.trim() || 'cups',
       lowStockThreshold: Number(threshold) || 10,
+      options: hasChoices(choices) ? choices : undefined,
     })
     setSaving(false)
     onClose()
@@ -246,6 +292,8 @@ function AddProductModal({ onClose }: { onClose: () => void }) {
             />
           </div>
 
+          <ChoicesField value={choices} onChange={setChoices} />
+
           {error && (
             <p className="text-xs font-semibold text-red-500">{error}</p>
           )}
@@ -286,6 +334,7 @@ function EditProductModal({ item, onClose }: { item: MenuItem; onClose: () => vo
   const [hotPrice, setHotPrice] = useState(String(item.hotPrice ?? ''))
   const [icedPrice, setIcedPrice] = useState(String(item.icedPrice ?? ''))
   const [fixedPrice, setFixedPrice] = useState(String(item.fixedPrice ?? ''))
+  const [choices, setChoices] = useState<ProductOptions>(item.options ?? {})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -308,6 +357,7 @@ function EditProductModal({ item, onClose }: { item: MenuItem; onClose: () => vo
       stock: item.stock,
       unit: item.unit,
       lowStockThreshold: item.lowStockThreshold,
+      options: hasChoices(choices) ? choices : undefined,
     })
     setSaving(false)
     onClose()
@@ -400,6 +450,8 @@ function EditProductModal({ item, onClose }: { item: MenuItem; onClose: () => vo
                 className="w-full rounded-xl px-4 py-3 text-sm font-semibold border-2 outline-none" style={{ borderColor: `${BLUE}20`, color: BLUE }} />
             </div>
           )}
+
+          <ChoicesField value={choices} onChange={setChoices} />
 
           {error && <p className="text-xs font-semibold text-red-500">{error}</p>}
         </div>

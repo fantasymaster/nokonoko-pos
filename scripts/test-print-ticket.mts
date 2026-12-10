@@ -65,3 +65,11 @@ test('wrap', () => {
   assert.deepEqual(wrap('aa bb cc', 5), ['aa bb', 'cc'])
   assert.deepEqual(wrap('abcdefgh', 3), ['abc', 'def', 'gh'])
 })
+
+test('choices print under the drink', () => {
+  const lines = buildTicketLines({ ...base, items: [{ menuItemId: 'm', displayName: 'Matcha Latte', temperature: 'iced' as const, price: 17, quantity: 1, options: ['Oat milk', 'Less sweet'] }] })
+  const i = lines.findIndex(l => l.text.startsWith('1x Matcha Latte'))
+  const j = lines.findIndex(l => l.text === '   Oat milk, Less sweet')
+  assert.ok(i >= 0 && j > i && j <= i + 2, 'options follow the drink and its tag')
+  for (const l of lines) assert.ok(l.text.length <= colsFor(l.size, l.font))
+})

@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { usePOS } from '@/lib/pos-context'
-import type { CompletedOrder } from '@/lib/pos-types'
+import type { CompletedOrder, MenuItem, Temperature } from '@/lib/pos-types'
+import { hasChoices } from '@/lib/product-options'
+import { ChoicesSheet } from '@/components/choices-sheet'
 import { playSound } from '@/lib/ui-sound'
 import { getPrinterState, hasPrinter, printTicket } from '@/lib/bt-printer'
 import { PrintTicketButton } from '@/components/printer-ui'
@@ -44,6 +46,9 @@ function Receipt({ order, onClose, onCancel }: { order: CompletedOrder; onClose:
                     <span className="ml-1 text-[11px] capitalize" style={{ color: '#999' }}>({item.temperature})</span>
                   )}
                   <span className="text-[11px]" style={{ color: '#bbb' }}> × {item.quantity}</span>
+                  {item.options && (
+                    <span className="block text-[11px]" style={{ color: '#999' }}>{item.options.join(' · ')}</span>
+                  )}
                 </div>
                 <span className="font-bold shrink-0" style={{ color: '#1a1a1a' }}>RM{item.price * item.quantity}</span>
               </div>
@@ -141,8 +146,10 @@ function OrderPanel({ onCharge, charging, onClose, customerName, onCustomerNameC
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold leading-tight truncate" style={{ color: BLUE }}>{item.displayName}</p>
-                  {item.temperature && (
-                    <p className="text-xs font-medium capitalize" style={{ color: `${BLUE}55` }}>{item.temperature}</p>
+                  {(item.temperature || item.options) && (
+                    <p className="text-xs font-medium" style={{ color: `${BLUE}55` }}>
+                      {[item.temperature && item.temperature[0].toUpperCase() + item.temperature.slice(1), ...(item.options ?? [])].filter(Boolean).join(' · ')}
+                    </p>
                   )}
                 </div>
                 <span className="text-sm font-bold shrink-0" style={{ color: BLUE }}>RM{item.price * item.quantity}</span>
@@ -205,6 +212,13 @@ export default function POSPage() {
   const [charging, setCharging] = useState(false)
   const [showMobileCart, setShowMobileCart] = useState(false)
   const [customerName, setCustomerName] = useState('')
+  const [choosing, setChoosing] = useState<{ item: MenuItem; temp?: Temperature } | null>(null)
+
+  // Drinks with milk/sweetness choices ask first; others go straight in.
+  const tapAdd = (item: MenuItem, temp?: Temperature) => {
+    if (hasChoices(item.options)) setChoosing({ item, temp })
+    else addToCart(item, temp)
+  }
 
   const total = cart.reduce((s, c) => s + c.price * c.quantity, 0)
   const itemCount = cart.reduce((s, c) => s + c.quantity, 0)
@@ -277,8 +291,8 @@ export default function POSPage() {
                           </span>
                           <div className="flex gap-1.5 sm:gap-2">
                             <button
-                              onClick={() => addToCart(item, 'hot')}
-                              data-sound="add"
+                              onClick={() => tapAdd(item, 'hot')}
+                              data-sound={hasChoices(item.options) ? undefined : 'add'}
                               disabled={isOut}
                               className="px-3 sm:px-5 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold transition-all hover:opacity-80 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed"
                               style={{ backgroundColor: BLUE, color: CREAM, minHeight: 44 }}
@@ -286,8 +300,8 @@ export default function POSPage() {
                               Hot&nbsp;RM{item.hotPrice}
                             </button>
                             <button
-                              onClick={() => addToCart(item, 'iced')}
-                              data-sound="add"
+                              onClick={() => tapAdd(item, 'iced')}
+                              data-sound={hasChoices(item.options) ? undefined : 'add'}
                               disabled={isOut}
                               className="px-3 sm:px-5 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold transition-all hover:opacity-80 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed"
                               style={{ border: `2px solid ${BLUE}`, color: BLUE, backgroundColor: 'transparent', minHeight: 44 }}
@@ -298,8 +312,8 @@ export default function POSPage() {
                         </>
                       ) : (
                         <button
-                          onClick={() => addToCart(item)}
-                          data-sound="add"
+                          onClick={() => tapAdd(item)}
+                          data-sound={hasChoices(item.options) ? undefined : 'add'}
                           disabled={isOut}
                           className="mt-3 sm:mt-4 px-4 sm:px-6 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold transition-all hover:opacity-80 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed"
                           style={{ backgroundColor: BLUE, color: CREAM, minHeight: 44 }}
@@ -368,6 +382,18 @@ export default function POSPage() {
             />
           </div>
         </div>
+      )}
+
+      {choosing && (
+        <ChoicesSheet
+          item={choosing.item}
+          temp={choosing.temp}
+          onClose={() => setChoosing(null)}
+          onAdd={picked => {
+            addToCart(choosing.item, choosing.temp, picked)
+            setChoosing(null)
+          }}
+        />
       )}
 
       {completedOrder && (

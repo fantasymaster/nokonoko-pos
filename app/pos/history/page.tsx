@@ -313,6 +313,9 @@ export default function HistoryPage() {
                                   </span>
                                 )}
                                 <span className="ml-1 text-[11px]" style={{ color: `${BLUE}40` }}>× {item.quantity}</span>
+                                {item.options && (
+                                  <span className="block text-[11px]" style={{ color: `${BLUE}55` }}>{item.options.join(' · ')}</span>
+                                )}
                               </div>
                               <span className="font-bold shrink-0" style={{ color: BLUE }}>
                                 RM{item.price * item.quantity}

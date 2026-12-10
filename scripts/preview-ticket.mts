@@ -13,6 +13,11 @@ const samples = [
   ['Short name', { id: 'N-0031', orderNumber: 31, customerName: 'Aina', items }],
   ['Long name wraps', { id: 'N-0033', orderNumber: 33, customerName: 'Muhammad Amirul', items: items.slice(0, 2) }],
   ['No name entered', { id: 'N-0034', orderNumber: 34, items: items.slice(1) }],
+  ['With milk and sweetness', { id: 'N-0035', orderNumber: 35, customerName: 'Aina', items: [
+    { menuItemId: 'g', displayName: 'Matcha Latte', temperature: 'iced' as const, price: 0, quantity: 1, options: ['Oat milk', 'Less sweet'] },
+    { menuItemId: 'h', displayName: 'Latte', temperature: 'hot' as const, price: 0, quantity: 2, options: ['Fresh milk', 'No sweetener'] },
+    { menuItemId: 'i', displayName: 'Americano', temperature: 'iced' as const, price: 0, quantity: 1 },
+  ] }],
   ['Your test order', { id: 'N-0006', orderNumber: 6, customerName: 'Thea', items: [
     { menuItemId: 'd', displayName: 'Iced Matcha (no milk)', price: 0, quantity: 1 },
     { menuItemId: 'e', displayName: 'Coconut Matcha Cloud', price: 0, quantity: 4 },

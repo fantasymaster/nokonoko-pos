@@ -1,3 +1,5 @@
+import type { ProductOptions } from './product-options'
+
 export type Temperature = 'hot' | 'iced'
 export type Category = 'coffee' | 'matcha' | 'specialty'
 
@@ -14,6 +16,8 @@ export interface MenuItem {
   stock: number
   unit: string
   lowStockThreshold: number
+  /** Milk / sweetness choices offered when ordering */
+  options?: ProductOptions
 }
 
 export interface CartItem {
@@ -23,6 +27,8 @@ export interface CartItem {
   temperature?: Temperature
   price: number
   quantity: number
+  /** Picked choices, e.g. ['Oat milk', 'Less sweet'] */
+  options?: string[]
 }
 
 export interface OrderItem {
@@ -31,6 +37,7 @@ export interface OrderItem {
   temperature?: Temperature
   price: number
   quantity: number
+  options?: string[]
 }
 
 export interface CompletedOrder {

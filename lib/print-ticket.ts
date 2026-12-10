@@ -105,6 +105,11 @@ export function buildTicketLines(order: CompletedOrder): TicketLine[] {
       else rows.push(leftRight('', tag, itemCols))
     }
     for (const r of rows) lines.push({ text: r, size: itemSize, font: itemFont, bold: true })
+    // Milk / sweetness under the drink, indented to line up with its name
+    if (item.options?.length) {
+      const indent = ' '.repeat(qty.length)
+      for (const l of wrap(toAscii(item.options.join(', ')), COLS - indent.length)) lines.push({ text: indent + l, bold: true })
+    }
   }
 
   const count = order.items.reduce((s, i) => s + i.quantity, 0)

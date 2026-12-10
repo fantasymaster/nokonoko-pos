@@ -48,6 +48,11 @@ alter table public.menu_items
   add column if not exists is_custom           boolean not null default false,
   add column if not exists sort_order          integer not null default 100;
 
+-- Customer choices: which groups a product offers ({"milk":true,"sweet":true}),
+-- and what was picked per order line (["Oat milk","Less sweet"]).
+alter table public.menu_items  add column if not exists options jsonb;
+alter table public.order_items add column if not exists options jsonb;
+
 -- ── Row Level Security ────────────────────────────────────────────────────
 
 alter table public.orders      enable row level security;
