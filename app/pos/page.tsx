@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { usePOS } from '@/lib/pos-context'
-import type { CompletedOrder, MenuItem, Temperature } from '@/lib/pos-types'
+import type { CompletedOrder, MenuItem } from '@/lib/pos-types'
 import { hasChoices } from '@/lib/product-options'
 import { ChoicesSheet } from '@/components/choices-sheet'
 import { playSound } from '@/lib/ui-sound'
@@ -212,12 +212,13 @@ export default function POSPage() {
   const [charging, setCharging] = useState(false)
   const [showMobileCart, setShowMobileCart] = useState(false)
   const [customerName, setCustomerName] = useState('')
-  const [choosing, setChoosing] = useState<{ item: MenuItem; temp?: Temperature } | null>(null)
+  const [choosing, setChoosing] = useState<MenuItem | null>(null)
 
-  // Drinks with milk/sweetness choices ask first; others go straight in.
-  const tapAdd = (item: MenuItem, temp?: Temperature) => {
-    if (hasChoices(item.options)) setChoosing({ item, temp })
-    else addToCart(item, temp)
+  // Hot/iced drinks and drinks with milk/sweetness choices ask first; others go straight in.
+  const asksFirst = (item: MenuItem) => item.hasTemperature || hasChoices(item.options)
+  const tapItem = (item: MenuItem) => {
+    if (asksFirst(item)) setChoosing(item)
+    else addToCart(item)
   }
 
   const total = cart.reduce((s, c) => s + c.price * c.quantity, 0)
@@ -248,10 +249,18 @@ export default function POSPage() {
               const isLow = !isOut && item.stock <= item.lowStockThreshold
               return (
                 <div key={item.id}>
-                  <div className="flex items-center justify-between py-4 sm:py-5 gap-3 sm:gap-6">
+                  <button
+                    type="button"
+                    onClick={() => tapItem(item)}
+                    data-sound={asksFirst(item) ? undefined : 'add'}
+                    disabled={isOut}
+                    aria-label={`Add ${item.modifier ? `${item.name} ${item.modifier}` : item.name}`}
+                    className="text-left flex items-center justify-between py-4 sm:py-5 gap-3 sm:gap-6 rounded-2xl -mx-3 px-3 transition-colors active:bg-[#1A28FF14] disabled:cursor-not-allowed"
+                    style={{ width: 'calc(100% + 1.5rem)', WebkitTapHighlightColor: 'transparent' }}
+                  >
                     {/* Name */}
-                    <div className="flex-1 min-w-0">
-                      <div className="relative inline-block">
+                    <span className="flex-1 min-w-0 block">
+                      <span className="relative inline-block">
                         {item.modifier && (
                           <span
                             className="absolute -top-3 sm:-top-4 right-0 text-[11px] sm:text-[13px] font-semibold leading-none"
@@ -266,63 +275,34 @@ export default function POSPage() {
                         >
                           {item.name}
                         </span>
-                      </div>
-                      {item.description && (
-                        <p className="mt-0.5 text-xs sm:text-sm font-medium" style={{ color: BLUE }}>
-                          {item.description}
-                        </p>
+                      </span>
+                      {(isOut || isLow) && (
+                        <span className="flex items-center gap-2 mt-0.5">
+                          {isOut && <span className="text-xs font-bold text-red-500">Out of stock</span>}
+                          {isLow && (
+                            <span className="text-xs font-semibold" style={{ color: '#F59E0B' }}>
+                              Low — {item.stock} left
+                            </span>
+                          )}
+                        </span>
                       )}
-                      <div className="flex items-center gap-2 mt-0.5">
-                        {isOut && <span className="text-xs font-bold text-red-500">Out of stock</span>}
-                        {isLow && (
-                          <span className="text-xs font-semibold" style={{ color: '#F59E0B' }}>
-                            Low — {item.stock} left
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                    </span>
 
-                    {/* Add buttons */}
-                    <div className="flex flex-col items-end gap-1.5 sm:gap-2 shrink-0">
+                    {/* Prices */}
+                    <span
+                      className="shrink-0 text-right text-sm sm:text-lg font-bold leading-snug tabular-nums"
+                      style={{ color: BLUE, opacity: isOut ? 0.25 : 1 }}
+                    >
                       {item.hasTemperature ? (
                         <>
-                          <span className="text-[10px] sm:text-xs font-semibold" style={{ color: `${BLUE}70` }}>
-                            Hot / Iced
-                          </span>
-                          <div className="flex gap-1.5 sm:gap-2">
-                            <button
-                              onClick={() => tapAdd(item, 'hot')}
-                              data-sound={hasChoices(item.options) ? undefined : 'add'}
-                              disabled={isOut}
-                              className="px-3 sm:px-5 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold transition-all hover:opacity-80 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed"
-                              style={{ backgroundColor: BLUE, color: CREAM, minHeight: 44 }}
-                            >
-                              Hot&nbsp;RM{item.hotPrice}
-                            </button>
-                            <button
-                              onClick={() => tapAdd(item, 'iced')}
-                              data-sound={hasChoices(item.options) ? undefined : 'add'}
-                              disabled={isOut}
-                              className="px-3 sm:px-5 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold transition-all hover:opacity-80 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed"
-                              style={{ border: `2px solid ${BLUE}`, color: BLUE, backgroundColor: 'transparent', minHeight: 44 }}
-                            >
-                              Iced&nbsp;RM{item.icedPrice}
-                            </button>
-                          </div>
+                          <span className="block">Hot RM{item.hotPrice}</span>
+                          <span className="block">Iced RM{item.icedPrice}</span>
                         </>
                       ) : (
-                        <button
-                          onClick={() => tapAdd(item)}
-                          data-sound={hasChoices(item.options) ? undefined : 'add'}
-                          disabled={isOut}
-                          className="mt-3 sm:mt-4 px-4 sm:px-6 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold transition-all hover:opacity-80 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed"
-                          style={{ backgroundColor: BLUE, color: CREAM, minHeight: 44 }}
-                        >
-                          RM{item.fixedPrice}
-                        </button>
+                        <span className="block">RM{item.fixedPrice}</span>
                       )}
-                    </div>
-                  </div>
+                    </span>
+                  </button>
 
                   {i < menu.length - 1 && (
                     <div style={{ height: 1, backgroundColor: `${BLUE}25` }} />
@@ -386,11 +366,10 @@ export default function POSPage() {
 
       {choosing && (
         <ChoicesSheet
-          item={choosing.item}
-          temp={choosing.temp}
+          item={choosing}
           onClose={() => setChoosing(null)}
-          onAdd={picked => {
-            addToCart(choosing.item, choosing.temp, picked)
+          onAdd={(picked, temp) => {
+            addToCart(choosing, temp, picked)
             setChoosing(null)
           }}
         />
