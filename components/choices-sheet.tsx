@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { MenuItem, Temperature } from '@/lib/pos-types'
 import { defaultPicks, groupsFor, pickedExtra, type Picked } from '@/lib/product-options'
 
@@ -21,6 +21,13 @@ export function ChoicesSheet({ item, onAdd, onClose }: {
     : []
   const price = base + pickedExtra(item.options, picked)
   const name = item.modifier ? `${item.name} ${item.modifier}` : item.name
+
+  // Escape closes it, like tapping outside
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   return (
     <div
