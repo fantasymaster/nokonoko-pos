@@ -4,7 +4,13 @@
 export interface ProductOptions {
   milk?: boolean
   sweet?: boolean
+  /** The milk the drink is made with. 'oat' drinks offer a free swap to fresh milk. */
+  milkBase?: 'fresh' | 'oat'
+  /** Extra RM for oat milk on fresh-milk drinks (default 2) */
+  oatPrice?: number
 }
+
+export const DEFAULT_OAT_PRICE = 2
 
 export interface Choice {
   id: string
@@ -19,14 +25,15 @@ export interface ChoiceGroup {
   choices: Choice[]
 }
 
-export const MILK: ChoiceGroup = {
-  key: 'milk',
-  title: 'Milk',
-  choices: [
-    { id: 'fresh', label: 'Fresh milk', price: 0 },
-    { id: 'oat', label: 'Oat milk', price: 2 },
-  ],
+/** Milk choices for a product: its usual milk first, so it is the default. */
+export function milkGroup(opts?: ProductOptions): ChoiceGroup {
+  const choices: Choice[] = opts?.milkBase === 'oat'
+    ? [{ id: 'oat', label: 'Oat milk', price: 0 }, { id: 'fresh', label: 'Fresh milk', price: 0 }]
+    : [{ id: 'fresh', label: 'Fresh milk', price: 0 }, { id: 'oat', label: 'Oat milk', price: opts?.oatPrice ?? DEFAULT_OAT_PRICE }]
+  return { key: 'milk', title: 'Milk', choices }
 }
+
+export const MILK: ChoiceGroup = milkGroup()
 
 export const SWEET: ChoiceGroup = {
   key: 'sweet',
@@ -41,7 +48,8 @@ export const SWEET: ChoiceGroup = {
 export const CHOICE_GROUPS: ChoiceGroup[] = [MILK, SWEET]
 
 /** Groups this product offers, in display order. */
-export const groupsFor = (opts?: ProductOptions) => CHOICE_GROUPS.filter(g => opts?.[g.key])
+export const groupsFor = (opts?: ProductOptions): ChoiceGroup[] =>
+  [opts?.milk ? milkGroup(opts) : null, opts?.sweet ? SWEET : null].filter((g): g is ChoiceGroup => g !== null)
 
 export const hasChoices = (opts?: ProductOptions) => groupsFor(opts).length > 0
 
@@ -75,6 +83,8 @@ export function parseOptions(v: unknown): ProductOptions | undefined {
   const out: ProductOptions = {}
   if (o.milk === true) out.milk = true
   if (o.sweet === true) out.sweet = true
+  if (out.milk && o.milkBase === 'oat') out.milkBase = 'oat'
+  if (out.milk && typeof o.oatPrice === 'number' && o.oatPrice >= 0 && o.oatPrice !== DEFAULT_OAT_PRICE) out.oatPrice = o.oatPrice
   return hasChoices(out) ? out : undefined
 }
 

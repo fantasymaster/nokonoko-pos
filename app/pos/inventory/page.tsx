@@ -3,49 +3,97 @@
 import { useState } from 'react'
 import { usePOS } from '@/lib/pos-context'
 import type { Category, MenuItem } from '@/lib/pos-types'
-import { CHOICE_GROUPS, hasChoices, type ProductOptions } from '@/lib/product-options'
+import { DEFAULT_OAT_PRICE, SWEET, milkGroup, parseOptions, type ProductOptions } from '@/lib/product-options'
 
 const BLUE = '#1A28FF'
 const CREAM = '#F2EDE4'
 
 // ── Customer choices (milk, sweetness) ──────────────────────────────────────
+function Switch({ on, title, detail, onToggle }: { on: boolean; title: string; detail: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={onToggle}
+      className="w-full flex items-center gap-3 px-4 py-3 text-left"
+    >
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-bold" style={{ color: BLUE }}>{title}</span>
+        <span className="block text-xs mt-0.5" style={{ color: `${BLUE}70` }}>{detail}</span>
+      </span>
+      <span className="w-11 h-6 rounded-full relative shrink-0 transition-colors" style={{ backgroundColor: on ? BLUE : `${BLUE}20` }}>
+        <span className="absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all" style={{ left: on ? 22 : 2 }} />
+      </span>
+    </button>
+  )
+}
+
 function ChoicesField({ value, onChange }: { value: ProductOptions; onChange: (v: ProductOptions) => void }) {
+  const milkOn = !!value.milk
+  const oatBase = value.milkBase === 'oat'
+  const oatPrice = value.oatPrice ?? DEFAULT_OAT_PRICE
+  const box = (on: boolean) => ({ borderColor: on ? BLUE : `${BLUE}20`, backgroundColor: on ? `${BLUE}08` : 'transparent' })
   return (
     <div>
       <label className="block text-[11px] font-bold uppercase tracking-widest mb-1.5" style={{ color: `${BLUE}60` }}>
         Customer Choices <span style={{ color: `${BLUE}35` }}>(optional)</span>
       </label>
       <div className="space-y-2">
-        {CHOICE_GROUPS.map(g => {
-          const on = !!value[g.key]
-          return (
-            <button
-              key={g.key}
-              type="button"
-              role="switch"
-              aria-checked={on}
-              onClick={() => onChange({ ...value, [g.key]: !on })}
-              className="w-full flex items-center gap-3 rounded-xl px-4 py-3 border-2 text-left transition-all"
-              style={{ borderColor: on ? BLUE : `${BLUE}20`, backgroundColor: on ? `${BLUE}08` : 'transparent' }}
-            >
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm font-bold" style={{ color: BLUE }}>{g.title} option</span>
-                <span className="block text-xs mt-0.5" style={{ color: `${BLUE}70` }}>
-                  {g.choices.map(c => c.price ? `${c.label} +RM${c.price}` : c.label).join(' · ')}
-                </span>
-              </span>
-              <span
-                className="w-11 h-6 rounded-full relative shrink-0 transition-colors"
-                style={{ backgroundColor: on ? BLUE : `${BLUE}20` }}
-              >
-                <span
-                  className="absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all"
-                  style={{ left: on ? 22 : 2 }}
-                />
-              </span>
-            </button>
-          )
-        })}
+        <div className="rounded-xl border-2 transition-all" style={box(milkOn)}>
+          <Switch
+            on={milkOn}
+            title="Milk option"
+            detail={milkGroup(value).choices.map(c => c.price ? `${c.label} +RM${c.price}` : c.label).join(' · ')}
+            onToggle={() => onChange({ ...value, milk: !milkOn })}
+          />
+          {milkOn && (
+            <div className="px-4 pb-3 space-y-2.5">
+              <div>
+                <p className="text-[11px] font-bold mb-1.5" style={{ color: `${BLUE}70` }}>Made with</p>
+                <div className="flex gap-2">
+                  {([['fresh', 'Fresh milk'], ['oat', 'Oat milk']] as const).map(([id, label]) => {
+                    const on = (value.milkBase ?? 'fresh') === id
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => onChange({ ...value, milkBase: id === 'oat' ? 'oat' : undefined })}
+                        className="flex-1 py-2 rounded-lg text-xs font-bold border-2"
+                        style={{ borderColor: on ? BLUE : `${BLUE}20`, backgroundColor: on ? BLUE : 'white', color: on ? CREAM : `${BLUE}70` }}
+                      >{label}</button>
+                    )
+                  })}
+                </div>
+              </div>
+              {oatBase ? (
+                <p className="text-xs" style={{ color: `${BLUE}70` }}>Customers can swap to fresh milk for free.</p>
+              ) : (
+                <label className="flex items-center justify-between gap-3">
+                  <span className="text-[11px] font-bold" style={{ color: `${BLUE}70` }}>Oat milk extra (RM)</span>
+                  <input
+                    type="number" min="0" step="0.5" inputMode="decimal"
+                    value={oatPrice}
+                    onChange={e => {
+                      const n = Number(e.target.value)
+                      onChange({ ...value, oatPrice: e.target.value === '' || n === DEFAULT_OAT_PRICE ? undefined : Math.max(0, n) })
+                    }}
+                    className="w-20 rounded-lg px-3 py-2 text-sm font-semibold border-2 outline-none text-right bg-white"
+                    style={{ borderColor: `${BLUE}20`, color: BLUE }}
+                  />
+                </label>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="rounded-xl border-2 transition-all" style={box(!!value.sweet)}>
+          <Switch
+            on={!!value.sweet}
+            title="Sweetness option"
+            detail={SWEET.choices.map(c => c.label).join(' · ')}
+            onToggle={() => onChange({ ...value, sweet: !value.sweet })}
+          />
+        </div>
       </div>
     </div>
   )
@@ -103,7 +151,7 @@ function AddProductModal({ onClose }: { onClose: () => void }) {
       stock: Number(stock),
       unit: unit.trim() || 'cups',
       lowStockThreshold: Number(threshold) || 10,
-      options: hasChoices(choices) ? choices : undefined,
+      options: parseOptions(choices),
     })
     setSaving(false)
     onClose()
@@ -357,7 +405,7 @@ function EditProductModal({ item, onClose }: { item: MenuItem; onClose: () => vo
       stock: item.stock,
       unit: item.unit,
       lowStockThreshold: item.lowStockThreshold,
-      options: hasChoices(choices) ? choices : undefined,
+      options: parseOptions(choices),
     })
     setSaving(false)
     onClose()
