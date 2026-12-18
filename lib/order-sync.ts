@@ -20,6 +20,12 @@ export interface MergeResult {
 const time = (o: CompletedOrder) => new Date(o.timestamp).getTime()
 
 /**
+ * Sales records start here. Everything older was cleared on 18 Dec 2026 at the
+ * owner's request: devices drop their copies and never send them back up.
+ */
+export const SALES_FROM = new Date('2026-12-18T00:00:00+08:00').getTime()
+
+/**
  * Identifies one specific sale. Ids alone are reused (`N-<orderNumber>`, and the
  * next number is max + 1, so cancelling the newest order frees its id), so a
  * cancelled-orders list keyed by id would hide the next sale. Time is compared
@@ -31,12 +37,16 @@ export const saleKey = (o: CompletedOrder) => `${o.id}@${time(o)}`
  * @param local   orders from this device's localStorage
  * @param remote  orders read from Supabase (items included)
  * @param deleted saleKey()s cancelled on this device; they stay gone on both sides
+ * @param since   sales before this time (ms) are dropped on both sides
  */
 export function mergeOrders(
-  local: CompletedOrder[],
-  remote: CompletedOrder[],
+  allLocal: CompletedOrder[],
+  allRemote: CompletedOrder[],
   deleted: Set<string> = new Set(),
+  since = -Infinity,
 ): MergeResult {
+  const local = allLocal.filter(o => time(o) >= since)
+  const remote = allRemote.filter(o => time(o) >= since)
   const byId = new Map<string, CompletedOrder>()
   const toUpload: CompletedOrder[] = []
   const toDeleteRemote: CompletedOrder[] = []

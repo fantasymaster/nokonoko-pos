@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import { createClient } from '@supabase/supabase-js'
 import type { MenuItem, CartItem, CompletedOrder, OrderItem, Temperature, Category } from './pos-types'
 import { parseOptions, parseLabels, pickedExtra, pickedKey, pickedLabels, type Picked } from './product-options'
-import { mergeOrders, nextOrderNumberFor, saleKey } from './order-sync'
+import { SALES_FROM, mergeOrders, nextOrderNumberFor, saleKey } from './order-sync'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -256,7 +256,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
         })),
       }))
       const deleted = lsGetDeletedOrderIds()
-      const { merged, toUpload, toDeleteRemote } = mergeOrders(local, remote, deleted)
+      const { merged, toUpload, toDeleteRemote } = mergeOrders(local, remote, deleted, SALES_FROM)
       lsSaveOrders(merged)
       setOrders(merged)
       setNextOrderNumber(nextOrderNumberFor(merged))
@@ -265,8 +265,10 @@ export function POSProvider({ children }: { children: ReactNode }) {
       void pushPending(toUpload, toDeleteRemote, deleted, hasCustomerName)
     } else {
       // Supabase unreachable: work from this device's copy
-      setOrders(local)
-      setNextOrderNumber(nextOrderNumberFor(local))
+      const kept = local.filter(o => new Date(o.timestamp).getTime() >= SALES_FROM)
+      if (kept.length !== local.length) lsSaveOrders(kept)
+      setOrders(kept)
+      setNextOrderNumber(nextOrderNumberFor(kept))
     }
 
     setOrdersReady(true)

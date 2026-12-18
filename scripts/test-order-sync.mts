@@ -111,3 +111,14 @@ test('nothing is ever dropped: every non-cancelled local sale survives', () => {
     assert.equal(new Set(ids(r.merged)).size, r.merged.length, 'duplicate ids in merged')
   }
 })
+
+test('sales before the cut-off are dropped on both sides and never re-uploaded', () => {
+  const since = new Date('2026-12-18T00:00:00+08:00').getTime()
+  const oldLocal = order('N-0005', 5, '2026-12-10T05:00:00.000Z', 1)
+  const oldRemote = order('NOKO-260916-Z5DG', 15, '2026-09-16T05:00:00.000+00:00', 1)
+  const today = order('N-0040', 23, '2026-12-18T05:55:01.832Z', 1)
+  const r = mergeOrders([oldLocal, today], [oldRemote], new Set(), since)
+  assert.deepEqual(r.merged.map(o => o.id), ['N-0040'])
+  assert.deepEqual(r.toUpload.map(o => o.id), ['N-0040'])
+  assert.deepEqual(r.toDeleteRemote, [])
+})
