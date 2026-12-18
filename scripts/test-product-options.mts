@@ -32,3 +32,14 @@ test('parseOptions drops junk and milk settings without milk', () => {
   assert.deepEqual(parseOptions({ sweet: true, milkBase: 'oat', oatPrice: 9 }), { sweet: true })
   assert.deepEqual(parseOptions({ milk: true, oatPrice: 2 }), { milk: true })
 })
+
+test('extra espresso shot: an off-by-default +RM4 add-on', () => {
+  const o = parseOptions({ milk: true, sweet: true, shot: true })!
+  assert.deepEqual(groupsFor(o).map(g => g.key), ['milk', 'shot', 'sweet'])
+  assert.deepEqual(pickedLabels(o, defaultPicks(o)), ['Fresh milk', 'Regular sweet'])
+  assert.equal(pickedExtra(o, defaultPicks(o)), 0)
+  assert.deepEqual(pickedLabels(o, { shot: 'extra' }), ['Fresh milk', 'Extra Shot', 'Regular sweet'])
+  assert.deepEqual(groupsFor(o)[1].choices.map(c => c.label), ['Extra Shot'])
+  assert.equal(pickedExtra(o, { milk: 'oat', shot: 'extra' }), 6)
+  assert.notEqual(pickedKey(o, { shot: 'extra' }), pickedKey(o, {}))
+})

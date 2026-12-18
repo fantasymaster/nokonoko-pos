@@ -87,16 +87,17 @@ export function ChoicesSheet({ item, onAdd, onClose }: {
           {groupsFor(item.options).map(g => (
             <div key={g.key}>
               <p className="text-[11px] font-bold uppercase tracking-widest mb-2" style={{ color: `${BLUE}60` }}>{g.title}</p>
-              <div className="flex gap-2" role="radiogroup" aria-label={g.title}>
+              <div className="flex gap-2" role={g.toggle ? 'group' : 'radiogroup'} aria-label={g.title}>
                 {g.choices.map(c => {
                   const on = picked[g.key] === c.id
                   return (
                     <button
                       key={c.id}
                       type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => setPicked(p => ({ ...p, [g.key]: c.id }))}
+                      role={g.toggle ? undefined : 'radio'}
+                      aria-checked={g.toggle ? undefined : on}
+                      aria-pressed={g.toggle ? on : undefined}
+                      onClick={() => setPicked(p => ({ ...p, [g.key]: g.toggle && on ? undefined : c.id }))}
                       className="flex-1 px-2 py-3 rounded-xl text-sm font-bold border-2 transition-all active:scale-[0.98] leading-tight"
                       style={{
                         borderColor: on ? BLUE : `${BLUE}20`,

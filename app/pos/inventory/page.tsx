@@ -3,12 +3,12 @@
 import { useState } from 'react'
 import { usePOS } from '@/lib/pos-context'
 import type { Category, MenuItem } from '@/lib/pos-types'
-import { DEFAULT_OAT_PRICE, SWEET, milkGroup, parseOptions, type ProductOptions } from '@/lib/product-options'
+import { DEFAULT_OAT_PRICE, SHOT, SWEET, milkGroup, parseOptions, type ProductOptions } from '@/lib/product-options'
 
 const BLUE = '#1A28FF'
 const CREAM = '#F2EDE4'
 
-// ── Customer choices (milk, sweetness) ──────────────────────────────────────
+// ── Customer choices (milk, sweetness, espresso shot) ──────────────────────────────────────
 function Switch({ on, title, detail, onToggle }: { on: boolean; title: string; detail: string; onToggle: () => void }) {
   return (
     <button
@@ -92,6 +92,14 @@ function ChoicesField({ value, onChange }: { value: ProductOptions; onChange: (v
             title="Sweetness option"
             detail={SWEET.choices.map(c => c.label).join(' · ')}
             onToggle={() => onChange({ ...value, sweet: !value.sweet })}
+          />
+        </div>
+        <div className="rounded-xl border-2 transition-all" style={box(!!value.shot)}>
+          <Switch
+            on={!!value.shot}
+            title="Espresso shot option"
+            detail={SHOT.choices.map(c => c.price ? `${c.label} +RM${c.price}` : c.label).join(' · ')}
+            onToggle={() => onChange({ ...value, shot: !value.shot })}
           />
         </div>
       </div>
